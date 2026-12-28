@@ -1,26 +1,64 @@
 <!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self' 'unsafe-inline';style-src 'unsafe-inline';img-src 'self' data:"><title>Il vento regia</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob:;script-src 'self' 'unsafe-inline' blob:;style-src 'self' 'unsafe-inline' blob: https://fonts.googleapis.com;font-src https://fonts.gstatic.com data:;img-src 'self' data: blob:;media-src 'self' blob:;frame-src blob:;worker-src 'self' blob:;connect-src 'self' blob:"><title>Il vento regia</title>
 <style>html,body{height:100%;margin:0}body{background:#06080b;color:#e9e4da;font:400 16px/1.5 system-ui,sans-serif;display:grid;place-items:center}form{width:min(320px,84vw)}label{display:block;font-size:14px;color:#9aa3ad;margin-bottom:8px}
 input,button{box-sizing:border-box;width:100%;font:inherit;border-radius:6px;padding:12px 14px}input{background:#10151b;border:1px solid #2b333c;color:inherit}button{margin-top:12px;border:0;background:#c9a27e;color:#06080b;font-weight:600;cursor:pointer}button:disabled{opacity:.6}
 :focus-visible{outline:2px solid #7491ab;outline-offset:2px}p{min-height:1.5em;font-size:14px;color:#d9a08a}</style></head>
 <body><form id="f"><label for="p">Password</label><input id="p" type="password" autocomplete="current-password" required autofocus><button id="b">Entra</button><p id="m" role="status"></p></form>
 <script>
-const $=i=>document.getElementById(i),dico=t=>$('m').textContent=t,enc=new TextEncoder();
+// Tutto si decifra qui dentro, nella memoria della pagina: niente service worker e nessun cambio di indirizzo.
+(()=>{
+const $=i=>document.getElementById(i),dico=t=>$('m').textContent=t,enc=new TextEncoder(),RAD=new URL('./',location.href).href;
 const idb=()=>new Promise((s,n)=>{const r=indexedDB.open('area',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>s(r.result);r.onerror=()=>n(r.error)});
-const metti=async v=>{const d=await idb();await new Promise((s,n)=>{const t=d.transaction('k','readwrite');t.objectStore('k').put(v,'chiave');t.oncomplete=s;t.onerror=()=>n(t.error)});d.close()};
+const metti=async v=>{const d=await idb();await new Promise((s,n)=>{const t=d.transaction('k','readwrite');t.objectStore('k').put(v,'chiave');t.oncomplete=s;t.onerror=t.onabort=()=>n(t.error)});d.close()};
 const leggi=async()=>{const d=await idb();const v=await new Promise((s,n)=>{const r=d.transaction('k').objectStore('k').get('chiave');r.onsuccess=()=>s(r.result);r.onerror=()=>n(r.error)});d.close();return v};
-const file=async u=>{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw Error('rete');return r};
-async function prova(k){const b=new Uint8Array(await(await file('m.bin')).arrayBuffer());await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12),additionalData:enc.encode('manifest')},k,b.subarray(12))}
-async function entra(){
-  try{await navigator.serviceWorker.register('sw.js',{updateViaCache:'none'})}catch(e){throw Object.assign(Error('browser'),{name:'Browser'})}await navigator.serviceWorker.ready;
-  if(!navigator.serviceWorker.controller)await new Promise(s=>{navigator.serviceWorker.addEventListener('controllerchange',s,{once:true});setTimeout(s,4000)});
-  location.replace('s/'+location.hash)}
-const pronto='serviceWorker' in navigator&&window.crypto&&crypto.subtle;
-if(!pronto){dico('Questo browser non può aprire il sito. Aprilo con Safari o Chrome, non in finestra privata.');$('b').disabled=true}
-else leggi().then(async v=>{if(v&&v.fino>Date.now()){await prova(v.k);await entra()}}).catch(()=>{});
-$('f').addEventListener('submit',async e=>{e.preventDefault();$('b').disabled=true;dico('Controllo…');
-  try{const c=await(await file('c.json')).json(),salt=Uint8Array.from(atob(c.salt),x=>x.charCodeAt(0));
+const rete=window.fetch.bind(window),dormi=ms=>new Promise(s=>setTimeout(s,ms));
+const file=async(u,o)=>{for(let i=0;;i++){try{const r=await rete(RAD+u,o);if(!r.ok)throw Error('rete');return new Uint8Array(await r.arrayBuffer())}catch(e){if(i>1)throw Error('rete');await dormi(700*(i+1))}}};
+const apri=async(b,k,a)=>new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12),additionalData:enc.encode(a)},k,b.subarray(12)));
+let K,M,PZ;
+const prova=async k=>{const m=JSON.parse(new TextDecoder().decode(await apri(await file('m.bin',{cache:'no-store'}),k,'manifest')));K=k;M=m.file;PZ=m.pezzo};
+const c1=p=>{try{p=decodeURIComponent(p)}catch(e){}p=p.normalize('NFC');return Object.hasOwn(M,p)?p:null};
+const nome=u=>{try{const x=new URL(u,RAD);return x.href.startsWith(RAD)?c1(x.pathname.slice(new URL(RAD).pathname.length)):null}catch(e){return null}};
+const pezzo=async(p,i)=>{const [id,len]=M[p];return apri(await file(`d/${id}.${i}`),K,`${id}:${i}:${Math.ceil(len/PZ)}`)};
+const B={},blob=p=>B[p]??=Promise.all(Array.from({length:Math.ceil(M[p][1]/PZ)},(_,i)=>pezzo(p,i))).then(x=>URL.createObjectURL(new Blob(x,{type:M[p][2]}))).catch(e=>{delete B[p];throw e});
+const testo=async p=>new TextDecoder().decode(new Uint8Array(await new Blob(await Promise.all(Array.from({length:Math.ceil(M[p][1]/PZ)},(_,i)=>pezzo(p,i)))).arrayBuffer()));
+// i PDF si leggono a pezzi, come da un sito normale
+const U=new Map(),usato=(p,i)=>{const k=p+':'+i;let v=U.get(k);if(v)U.delete(k);else v=pezzo(p,i).catch(e=>{U.delete(k);throw e});U.set(k,v);if(U.size>6)U.delete(U.keys().next().value);return v};
+window.fetch=async(q,o)=>{const p=nome(typeof q==='string'?q:q.url||String(q));if(!p)return rete(q,o);
+  const [,len,tipo]=M[p],h={'Content-Type':tipo,'Accept-Ranges':'bytes'},m=/^bytes=(\d+)-(\d*)$/.exec(new Headers(o?.headers||q.headers||{}).get('range')||'');let a=0,z=len-1;
+  if(m){a=+m[1];if(m[2])z=Math.min(z,+m[2]);h['Content-Range']=`bytes ${a}-${z}/${len}`}h['Content-Length']=String(z-a+1);
+  let i=Math.floor(a/PZ);const ult=Math.floor(z/PZ);
+  return new Response(new ReadableStream({async pull(c){try{const b=await usato(p,i),s=i*PZ;c.enqueue(b.slice(Math.max(0,a-s),Math.min(b.length,z-s+1)));if(i++>=ult)c.close()}catch(e){c.error(e)}}},{highWaterMark:0}),{status:m?206:200,headers:h})};
+// script e sfondi dei CSS: servono subito, quindi il loro nome diventa direttamente l'indirizzo decifrato
+const prepara=async t=>{const s=new Set();for(const x of t.matchAll(/"([^"\s<>]{1,200}\.js)"|url\(["']?([^"')\s]{1,200})["']?\)/g)){const n=x[1]||x[2];if(!n.startsWith('#')&&nome(n))s.add(n)}
+  const v=new Map(await Promise.all([...s].map(async n=>[n,await blob(nome(n))])));
+  return t.replace(/"([^"\s<>]{1,200}\.js)"|url\(["']?([^"')\s]{1,200})["']?\)/g,(x,j,u)=>v.has(j)?`"${v.get(j)}"`:v.has(u)?`url(${v.get(u)})`:x)};
+// modellini: pagine dentro la pagina, con le loro immagini
+const PRE=`<script>{const d=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');Object.defineProperty(HTMLImageElement.prototype,'src',{...d,set(v){const b=parent.__sito.img(v);if(b)b.then(u=>d.set.call(this,u),()=>this.dispatchEvent(new Event('error')));else d.set.call(this,v)}})}<\/script>`;
+window.__sito={img:v=>{const p=nome(v);return p?blob(p):null},pagina:async p=>(await prepara(await testo(p))).replace(/<head[^>]*>|<meta charset[^>]*>/i,x=>x+PRE)};
+const guscio=p=>URL.createObjectURL(new Blob([`<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#06080b;color:#a9b3bd;font:15px system-ui"><p style="padding:20px">Carico il modellino…</p><script>parent.__sito.pagina(${JSON.stringify(p)}).then(h=>{document.open();document.write(h);document.close()},()=>{document.querySelector('p').textContent='Non riesco a caricare il modellino: ricarica la pagina.'})<\/script>`],{type:'text/html;charset=utf-8'}));
+async function mostra(){
+  const d=new DOMParser().parseFromString(await prepara(await testo('index.html')),'text/html');
+  for(const e of d.querySelectorAll('img[src],video[src],source[src],audio[src]')){const p=nome(e.getAttribute('src'));if(p){e.dataset.zs=p;e.removeAttribute('src')}}
+  for(const e of d.querySelectorAll('video[poster]')){const p=nome(e.getAttribute('poster'));if(p){e.dataset.zp=p;e.removeAttribute('poster')}}
+  for(const e of d.querySelectorAll('iframe'))for(const a of ['src','data-src']){const v=e.getAttribute(a),p=v&&nome(v);if(p)e.setAttribute(a,guscio(p))}
+  const o='<!DOCTYPE html>'+d.documentElement.outerHTML;
+  document.open();document.write(o);document.close();
+  // immagini e video si decifrano quando stanno per comparire
+  const metto=async(e,i=0)=>{const {zs,zp}=e.dataset;try{if(zp)blob(zp).then(u=>e.poster=u,()=>{});if(zs){e.src=await blob(zs);if(e.autoplay){e.muted=true;e.play?.()?.catch(()=>{})}}}catch(x){if(i<2){await dormi(1500);metto(e,i+1)}}};
+  const oss=new IntersectionObserver(l=>{for(const x of l)if(x.isIntersecting){oss.unobserve(x.target);metto(x.target)}},{rootMargin:'500px'});
+  document.querySelectorAll('[data-zs],[data-zp]').forEach(e=>oss.observe(e));
+}
+// toglie il vecchio sistema dai browser che erano gia entrati
+try{navigator.serviceWorker?.getRegistrations().then(l=>l.forEach(r=>r.scope.startsWith(RAD)&&r.unregister())).catch(()=>{})}catch(e){}
+if(!(window.crypto&&crypto.subtle)){dico('Questo browser è troppo vecchio per aprire il sito. Prova con Safari o Chrome aggiornati.');$('b').disabled=true;return}
+let occupato=false;
+leggi().then(async v=>{if(!v||v.fino<Date.now()||occupato)return;occupato=true;$('b').disabled=true;dico('Apro…');
+  try{await prova(v.k);await mostra()}catch(e){occupato=false;$('b').disabled=false;dico('')}}).catch(()=>{});
+$('f').addEventListener('submit',async e=>{e.preventDefault();if(occupato)return;occupato=true;$('b').disabled=true;dico('Controllo…');
+  try{const c=JSON.parse(new TextDecoder().decode(await file('c.json',{cache:'no-store'}))),salt=Uint8Array.from(atob(c.salt),x=>x.charCodeAt(0));
     const k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:c.giri},await crypto.subtle.importKey('raw',enc.encode(c.norma?$('p').value.toUpperCase().replace(/[^A-Z0-9]/g,''):$('p').value.normalize('NFC')),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['decrypt']);
-    await prova(k);await metti({k,fino:Date.now()+12*3600e3});$('p').value='';dico('Apro…');await entra();
-  }catch(err){dico(err&&err.name==='OperationError'?'Password sbagliata.':err&&err.name==='Browser'?'La password è giusta, ma questo browser non può aprire il sito. Copia il link in Safari o Chrome, non in finestra privata.':'Non riesco ad aprire il sito. Controlla la connessione e riprova.');$('b').disabled=false;$('p').select()}});
+    await prova(k);dico('Apro…');metti({k,fino:Date.now()+12*3600e3}).catch(()=>{}); // se il browser non la salva si entra lo stesso
+    await mostra();
+  }catch(err){occupato=false;if(!$('m'))return;dico(err&&err.name==='OperationError'?'Password sbagliata.':'Non riesco ad aprire il sito. Controlla la connessione e riprova.');$('b').disabled=false;$('p').select()}});
+})();
 </script></body></html>
