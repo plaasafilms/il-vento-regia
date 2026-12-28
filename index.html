@@ -20,7 +20,7 @@ if(!pronto){dico('Questo browser non può aprire il sito. Aprilo con Safari o Ch
 else leggi().then(async v=>{if(v&&v.fino>Date.now()){await prova(v.k);await entra()}}).catch(()=>{});
 $('f').addEventListener('submit',async e=>{e.preventDefault();$('b').disabled=true;dico('Controllo…');
   try{const c=await(await file('c.json')).json(),salt=Uint8Array.from(atob(c.salt),x=>x.charCodeAt(0));
-    const k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:c.giri},await crypto.subtle.importKey('raw',enc.encode($('p').value.normalize('NFC')),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['decrypt']);
+    const k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:c.giri},await crypto.subtle.importKey('raw',enc.encode(c.norma?$('p').value.toUpperCase().replace(/[^A-Z0-9]/g,''):$('p').value.normalize('NFC')),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['decrypt']);
     await prova(k);await metti({k,fino:Date.now()+12*3600e3});$('p').value='';dico('Apro…');await entra();
   }catch(err){dico(err&&err.name==='OperationError'?'Password sbagliata.':err&&err.name==='Browser'?'La password è giusta, ma questo browser non può aprire il sito. Copia il link in Safari o Chrome, non in finestra privata.':'Non riesco ad aprire il sito. Controlla la connessione e riprova.');$('b').disabled=false;$('p').select()}});
 </script></body></html>
