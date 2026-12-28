@@ -1,0 +1,26 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self' 'unsafe-inline';style-src 'unsafe-inline';img-src 'self' data:"><title>Area riservata</title>
+<style>html,body{height:100%;margin:0}body{background:#06080b;color:#e9e4da;font:400 16px/1.5 system-ui,sans-serif;display:grid;place-items:center}form{width:min(320px,84vw)}label{display:block;font-size:14px;color:#9aa3ad;margin-bottom:8px}
+input,button{box-sizing:border-box;width:100%;font:inherit;border-radius:6px;padding:12px 14px}input{background:#10151b;border:1px solid #2b333c;color:inherit}button{margin-top:12px;border:0;background:#c9a27e;color:#06080b;font-weight:600;cursor:pointer}button:disabled{opacity:.6}
+:focus-visible{outline:2px solid #7491ab;outline-offset:2px}p{min-height:1.5em;font-size:14px;color:#d9a08a}</style></head>
+<body><form id="f"><label for="p">Password</label><input id="p" type="password" autocomplete="current-password" required autofocus><button id="b">Entra</button><p id="m" role="status"></p></form>
+<script>
+const $=i=>document.getElementById(i),dico=t=>$('m').textContent=t,enc=new TextEncoder();
+const idb=()=>new Promise((s,n)=>{const r=indexedDB.open('area',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onsuccess=()=>s(r.result);r.onerror=()=>n(r.error)});
+const metti=async v=>{const d=await idb();await new Promise((s,n)=>{const t=d.transaction('k','readwrite');t.objectStore('k').put(v,'chiave');t.oncomplete=s;t.onerror=()=>n(t.error)});d.close()};
+const leggi=async()=>{const d=await idb();const v=await new Promise((s,n)=>{const r=d.transaction('k').objectStore('k').get('chiave');r.onsuccess=()=>s(r.result);r.onerror=()=>n(r.error)});d.close();return v};
+const file=async u=>{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw Error('rete');return r};
+async function prova(k){const b=new Uint8Array(await(await file('m.bin')).arrayBuffer());await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12),additionalData:enc.encode('manifest')},k,b.subarray(12))}
+async function entra(){
+  await navigator.serviceWorker.register('sw.js',{updateViaCache:'none'});await navigator.serviceWorker.ready;
+  if(!navigator.serviceWorker.controller)await new Promise(s=>{navigator.serviceWorker.addEventListener('controllerchange',s,{once:true});setTimeout(s,4000)});
+  location.replace('s/'+location.hash)}
+const pronto='serviceWorker' in navigator&&window.crypto&&crypto.subtle;
+if(!pronto){dico('Questo browser non può aprire il sito. Aprilo con Safari o Chrome, non in finestra privata.');$('b').disabled=true}
+else leggi().then(async v=>{if(v&&v.fino>Date.now()){await prova(v.k);await entra()}}).catch(()=>{});
+$('f').addEventListener('submit',async e=>{e.preventDefault();$('b').disabled=true;dico('Controllo…');
+  try{const c=await(await file('c.json')).json(),salt=Uint8Array.from(atob(c.salt),x=>x.charCodeAt(0));
+    const k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:c.giri},await crypto.subtle.importKey('raw',enc.encode($('p').value.normalize('NFC')),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['decrypt']);
+    await prova(k);await metti({k,fino:Date.now()+12*3600e3});$('p').value='';dico('Apro…');await entra();
+  }catch(err){dico(err&&err.name==='OperationError'?'Password sbagliata.':'Non riesco ad aprire il sito. Controlla la connessione e riprova.');$('b').disabled=false;$('p').select()}});
+</script></body></html>
