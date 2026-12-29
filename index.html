@@ -37,17 +37,17 @@ const PRE=`<script>{const d=Object.getOwnPropertyDescriptor(HTMLImageElement.pro
 window.__sito={img:v=>{const p=nome(v);return p?blob(p):null},pagina:async p=>(await prepara(await testo(p))).replace(/<head[^>]*>|<meta charset[^>]*>/i,x=>x+PRE)};
 const guscio=p=>URL.createObjectURL(new Blob([`<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#06080b;color:#a9b3bd;font:15px system-ui"><p style="padding:20px">Carico il modellino…</p><script>parent.__sito.pagina(${JSON.stringify(p)}).then(h=>{document.open();document.write(h);document.close()},()=>{document.querySelector('p').textContent='Non riesco a caricare il modellino: ricarica la pagina.'})<\/script>`],{type:'text/html;charset=utf-8'}));
 async function mostra(){
-  const d=new DOMParser().parseFromString((await prepara(await testo('index.html'))).replace(',"note"]',']'),'text/html');
-  d.querySelectorAll('#note,#tabs a[href="#note"],.vid13').forEach(e=>e.remove());
-  for(const e of d.querySelectorAll('img[src],video[src],source[src],audio[src]')){const p=nome(e.getAttribute('src'));if(p){e.dataset.zs=p;e.removeAttribute('src')}}
+  const d=new DOMParser().parseFromString(await prepara(await testo('index.html')),'text/html');
+  for(const e of d.querySelectorAll('img[src],video[src],source[src],audio[src]')){const p=nome(e.getAttribute('src'));if(p){e.dataset.zs=p;if(e.tagName==='IMG')e.src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';else e.removeAttribute('src')}}
   for(const e of d.querySelectorAll('video[poster]')){const p=nome(e.getAttribute('poster'));if(p){e.dataset.zp=p;e.removeAttribute('poster')}}
   for(const e of d.querySelectorAll('iframe'))for(const a of ['src','data-src']){const v=e.getAttribute(a),p=v&&nome(v);if(p)e.setAttribute(a,guscio(p))}
   const o='<!DOCTYPE html>'+d.documentElement.outerHTML;
   document.open();document.write(o);document.close();
   // immagini e video si decifrano quando stanno per comparire
   const metto=async(e,i=0)=>{const {zs,zp}=e.dataset;try{if(zp)blob(zp).then(u=>e.poster=u,()=>{});if(zs){e.src=await blob(zs);if(e.autoplay){e.muted=true;e.play?.()?.catch(()=>{})}}}catch(x){if(i<2){await dormi(1500);metto(e,i+1)}}};
-  const oss=new IntersectionObserver(l=>{for(const x of l)if(x.isIntersecting){oss.unobserve(x.target);metto(x.target)}},{rootMargin:'500px'});
-  document.querySelectorAll('[data-zs],[data-zp]').forEach(e=>oss.observe(e));
+  const oss=new IntersectionObserver(l=>{for(const x of l)if(x.isIntersecting){oss.unobserve(x.target);metto(x.target)}},{rootMargin:'1200px'});
+  // Safari finisce di leggere la pagina un po' dopo: si riguarda finche non e completa
+  const visti=new Set(),guarda=()=>{document.querySelectorAll('[data-zs],[data-zp]').forEach(e=>{if(!visti.has(e)){visti.add(e);oss.observe(e)}});if(document.readyState!=='complete')setTimeout(guarda,150)};guarda();
 }
 // toglie il vecchio sistema dai browser che erano gia entrati
 try{navigator.serviceWorker?.getRegistrations().then(l=>l.forEach(r=>r.scope.startsWith(RAD)&&r.unregister())).catch(()=>{})}catch(e){}
@@ -57,7 +57,10 @@ leggi().then(async v=>{if(!v||v.fino<Date.now()||occupato)return;occupato=true;$
   try{await prova(v.k);await mostra()}catch(e){occupato=false;$('b').disabled=false;dico('')}}).catch(()=>{});
 $('f').addEventListener('submit',async e=>{e.preventDefault();if(occupato)return;occupato=true;$('b').disabled=true;dico('Controllo…');
   try{const c=JSON.parse(new TextDecoder().decode(await file('c.json',{cache:'no-store'}))),salt=Uint8Array.from(atob(c.salt),x=>x.charCodeAt(0));
-    const k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:c.giri},await crypto.subtle.importKey('raw',enc.encode(c.norma?$('p').value.toUpperCase().replace(/[^A-Z0-9]/g,''):$('p').value.normalize('NFC')),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['decrypt']);
+    let k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:c.giri},await crypto.subtle.importKey('raw',enc.encode(c.norma?$('p').value.toUpperCase().replace(/[^A-Z0-9]/g,''):$('p').value.normalize('NFC')),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['decrypt']);
+    if(c.chiave){const g=await apri(Uint8Array.from(atob(c.chiave),x=>x.charCodeAt(0)),k,'chiave');k=await crypto.subtle.importKey('raw',g,{name:'AES-GCM',length:256},false,['decrypt'])}
+    if(c.ponte){const x=await apri(await file('d/'+c.ponte.id+'.0'),k,c.ponte.id+':0:1'),h=await crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',x),{name:'AES-GCM',length:256},false,['decrypt']);
+      k=await crypto.subtle.importKey('raw',await apri(Uint8Array.from(atob(c.ponte.k),x=>x.charCodeAt(0)),h,'ponte'),{name:'AES-GCM',length:256},false,['decrypt'])}
     await prova(k);dico('Apro…');metti({k,fino:Date.now()+12*3600e3}).catch(()=>{}); // se il browser non la salva si entra lo stesso
     await mostra();
   }catch(err){occupato=false;if(!$('m'))return;dico(err&&err.name==='OperationError'?'Password sbagliata.':'Non riesco ad aprire il sito. Controlla la connessione e riprova.');$('b').disabled=false;$('p').select()}});
