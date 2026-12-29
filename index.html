@@ -37,7 +37,8 @@ const PRE=`<script>{const d=Object.getOwnPropertyDescriptor(HTMLImageElement.pro
 window.__sito={img:v=>{const p=nome(v);return p?blob(p):null},pagina:async p=>(await prepara(await testo(p))).replace(/<head[^>]*>|<meta charset[^>]*>/i,x=>x+PRE)};
 const guscio=p=>URL.createObjectURL(new Blob([`<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#06080b;color:#a9b3bd;font:15px system-ui"><p style="padding:20px">Carico il modellino…</p><script>parent.__sito.pagina(${JSON.stringify(p)}).then(h=>{document.open();document.write(h);document.close()},()=>{document.querySelector('p').textContent='Non riesco a caricare il modellino: ricarica la pagina.'})<\/script>`],{type:'text/html;charset=utf-8'}));
 async function mostra(){
-  const d=new DOMParser().parseFromString(await prepara(await testo('index.html')),'text/html');
+  const d=new DOMParser().parseFromString((await prepara(await testo('index.html'))).replace(',"note"]',']'),'text/html');
+  d.querySelectorAll('#note,#tabs a[href="#note"],.vid13').forEach(e=>e.remove());
   for(const e of d.querySelectorAll('img[src],video[src],source[src],audio[src]')){const p=nome(e.getAttribute('src'));if(p){e.dataset.zs=p;e.removeAttribute('src')}}
   for(const e of d.querySelectorAll('video[poster]')){const p=nome(e.getAttribute('poster'));if(p){e.dataset.zp=p;e.removeAttribute('poster')}}
   for(const e of d.querySelectorAll('iframe'))for(const a of ['src','data-src']){const v=e.getAttribute(a),p=v&&nome(v);if(p)e.setAttribute(a,guscio(p))}
